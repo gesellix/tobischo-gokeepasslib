@@ -11,6 +11,12 @@ import (
 // Header to be put before xml content in kdbx file
 var xmlHeader = []byte(`<?xml version="1.0" encoding="utf-8" standalone="yes"?>` + "\n")
 
+// contentCompressionLevel is the gzip level for the content of the database.
+// KDBX v3.1 stores binaries base64 encoded in the XML document, and the default
+// level of compress/gzip (6) barely reduces base64 encoded data. 7 is the lowest
+// level which does.
+const contentCompressionLevel = 7
+
 // Encoder is used to automaticaly encrypt and write a database to a file, network, etc
 type Encoder struct {
 	w io.Writer
@@ -135,7 +141,10 @@ func encodeRawContent(
 	// Compress if the header compression flag is 1 (gzip)
 	if db.Header.FileHeaders.CompressionFlags == GzipCompressionFlag {
 		b := new(bytes.Buffer)
-		w := gzip.NewWriter(b)
+		w, err := gzip.NewWriterLevel(b, contentCompressionLevel)
+		if err != nil {
+			return nil, err
+		}
 
 		if _, err := w.Write(content); err != nil {
 			return nil, err

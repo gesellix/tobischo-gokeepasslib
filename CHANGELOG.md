@@ -1,5 +1,8 @@
 ### TO BE RELEASED
 
+* Compress the content with gzip level 7 instead of the default level
+  * The default level barely reduces base64 encoded data, so saving a KDBX v3.1 database with attachments made the file about a third larger than KeePassXC does.
+
 ## v3.7.2
 
 * Skip unknown elements on unmarshalling

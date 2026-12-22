@@ -1,6 +1,8 @@
 package gokeepasslib
 
 import (
+	"bytes"
+	"math/rand"
 	"os"
 	"reflect"
 	"testing"
@@ -411,5 +413,49 @@ func TestCreateNewFile(t *testing.T) {
 			"Decoding seemed to not work, title should be 'Sample Entry', was %s",
 			newdb.Content.Root.Groups[0].Entries[0].GetTitle(),
 		)
+	}
+}
+
+// TestEncodeCompressesBase64Binaries checks that a KDBX v3.1 file with an
+// incompressible attachment does not grow by the overhead of base64.
+func TestEncodeCompressesBase64Binaries(t *testing.T) {
+	content := make([]byte, 1<<20)
+	if _, err := rand.New(rand.NewSource(1)).Read(content); err != nil {
+		t.Fatalf("Failed to create content: %v", err)
+	}
+
+	db := NewDatabase(WithDatabaseKDBXVersion3())
+	db.Credentials = NewPasswordCredentials("password")
+	binary := db.AddBinary(content)
+	if binary == nil {
+		t.Fatal("Failed to add binary")
+	}
+	entry := NewEntry()
+	entry.Binaries = append(entry.Binaries, binary.CreateReference("random.bin"))
+	db.Content.Root.Groups[0].Entries = append(db.Content.Root.Groups[0].Entries, entry)
+
+	var file bytes.Buffer
+	if err := NewEncoder(&file).Encode(db); err != nil {
+		t.Fatalf("Failed to encode database: %v", err)
+	}
+	if limit := len(content) * 110 / 100; file.Len() > limit {
+		t.Errorf("Expected at most %d bytes, received %d", limit, file.Len())
+	}
+
+	decoded := NewDatabase()
+	decoded.Credentials = NewPasswordCredentials("password")
+	if err := NewDecoder(&file).Decode(decoded); err != nil {
+		t.Fatalf("Failed to decode database: %v", err)
+	}
+	found := decoded.FindBinary(binary.ID)
+	if found == nil {
+		t.Fatal("Binary is missing")
+	}
+	received, err := found.GetContentBytes()
+	if err != nil {
+		t.Fatalf("Failed to get content: %v", err)
+	}
+	if !bytes.Equal(received, content) {
+		t.Error("Content of the binary changed")
 	}
 }
